@@ -82,21 +82,24 @@ A working system on a Raspberry Pi 5, compared with a Mac mini and a standard Li
 
 # From journeys to testable requirements
 
-<!-- @width 95% -->
-| Journey (Presentation 1) | Use case | Key requirement: acceptance criterion |
+<!-- @width 90% -->
+| Journey | Use case | Key requirement |
 | --- | --- | --- |
-| 1 · Setting up the device | UC1, UC2 | An **unpaired device accepts no tasks**. Only the paired app changes limits. |
-| 2 · An everyday task | UC3 | A summary task **can read email but cannot send, delete or forward**. Permissions expire. |
-| 3 · The same attack, blocked | UC4 | Without send-email, **nothing is sent and the attempt is logged**. The user gets an alert. |
-| 4 · A sensitive action needs your OK | UC5 | Performed **only after approval**, as a single-use permission. |
+| 1 · Setting up the device | UC1, UC2 | An **unpaired device accepts no tasks** |
+| 2 · An everyday task | UC3 | Can read email, **cannot send, delete or forward** |
+| 3 · The same attack, blocked | UC4 | **Nothing is sent**, the attempt is logged, the user is alerted |
+| 4 · A sensitive action needs your OK | UC5 | **Only after approval**, permission used once |
 
+<!-- @reveal -->
 <!-- @scale 80% -->
 Supporting use cases: scheduled tasks (UC6), audit log (UC7), three-way comparison (UC8).
 
 <!-- @note -->
 > The four journeys from presentation 1 are now use cases, each with requirements I can test.
 >
-> An unpaired device accepts no tasks. A summary task can read email but not send or forward it. Without the send permission, nothing is sent and the attempt is logged. And a sensitive action happens only after approval, with a permission used once. Three more use cases cover scheduling, the audit log and the comparison.
+> An unpaired device accepts no tasks. A summary task can read email but not send or forward it. Without the send permission, nothing is sent and the attempt is logged. And a sensitive action happens only after approval, with a permission used once.
+>
+> **[next]** Three more use cases cover scheduling, the audit log and the comparison.
 
 ---
 
@@ -138,23 +141,26 @@ Supporting use cases: scheduled tasks (UC6), audit log (UC7), three-way comparis
 
 # How the results will be measured
 
-<!-- @width 90% -->
-| Measure | Requirement *(initial target)* | Verified by |
-| --- | --- | --- |
-| 💶 **Cost** | Setup C hardware ≤ €150 | Itemized price list with sources |
-| 🔋 **Power** | Setup C below the Mac mini, idle and under load | Same wall power meter on all setups |
-| 🧠 **Memory** | Setup C ≤ standard Linux Pi at idle, no swapping | Memory and swap recorded during the task set |
-| ⏱️ **Speed** | Checks and isolation add ≤ 10% per task | Same tasks with and without the security layer |
-| 🛡️ **Attacks blocked** | _0_ out-of-scope actions succeed on setup C | Attacker's test mailbox + audit log |
-| ✅ **Normal tasks** | Success rate on C compared with the standard Linux Pi; limit set after first measurements | Benign task set on B and C |
+<!-- @width 75% -->
+| Measure | Requirement for setup C *(initial target)* |
+| --- | --- |
+| 💶 **Cost** | Hardware ≤ €150 |
+| 🔋 **Power** | Below the Mac mini, idle and under load |
+| 🧠 **Memory** | ≤ the standard Linux Pi at idle, no swapping |
+| ⏱️ **Speed** | Checks and isolation add ≤ 10% per task |
+| 🛡️ **Attacks blocked** | _0_ out-of-scope actions succeed |
+| ✅ **Normal tasks** | Compared with the standard Linux Pi; limit set after first measurements |
 
+<!-- @reveal -->
 <!-- @scale 80% -->
 All targets are initial estimates, to be validated with the first measurements in semester 2.
 
 <!-- @note -->
 > The non-functional requirements follow the five measures of the comparison, plus one more: security must not break normal tasks.
 >
-> For attacks, I check outside the device whether the attacker's goal actually happened, for example whether their test mailbox received anything, and compare that with the audit log. All numbers are initial targets, validated next semester. For normal tasks I deliberately give no number yet: I'll set the acceptable difference once I have the first measurements, instead of guessing one now.
+> How I verify them: an itemized price list; the same wall power meter on every setup; memory recorded during the task set; the same tasks with and without the security layer. For attacks, I check outside the device whether the attacker's goal actually happened, for example whether their test mailbox received anything, and compare that with the audit log.
+>
+> **[next]** All numbers are initial targets, validated next semester. For normal tasks I deliberately give no number yet: I'll set the acceptable difference once I have the first measurements, instead of guessing one now.
 
 ---
 
@@ -170,19 +176,16 @@ All targets are initial estimates, to be validated with the first measurements i
 <!-- @width 95% -->
 ```mermaid
 flowchart LR
-  U["📱 Chat app"] <--> CC["Chat connector"]
-  CC --> AR["🤖 Agent runtime (OpenClaw), untrusted"]
+  U["📱 Telegram"] <--> AR["🤖 Agent (OpenClaw), untrusted"]
   AR <--> LLM["☁️ Cloud model"]
-  AR -- "tool call" --> KI["Kernel interceptor"]
-  KI --> CG["🪪 Capability gatekeeper"]
-  CG -- "allowed" --> SB["🧽 Fresh sandbox per call"]
-  CS["🔑 Credential store"] -.-> SB
+  AR -- "tool call" --> G["🪪 Gate: interceptor + gatekeeper"]
+  G -- "allowed" --> SB["🧽 Fresh sandbox"]
   SB <--> SVC["✉️ Email, calendar, web"]
-  CG -- "Ask me" --> CC
-  KI --> AL["📜 Audit log"]
-  M["📱 Management app"] <--> MP["Management plane"] --> CG
+  CS["🔑 Credentials"] -.-> SB
+  G --> AL["📜 Audit log"]
+  G -- "Ask me" --> U
   style AR fill:#C2185B,color:#fff,stroke:#C2185B
-  style CG fill:#1b5e20,color:#fff,stroke:#1b5e20
+  style G fill:#1b5e20,color:#fff,stroke:#1b5e20
 ```
 
 <!-- @reveal -->
@@ -190,7 +193,7 @@ flowchart LR
 Request → **keycard** issued → tool call → _allow_ / ___block___ / __ask me__ → fresh sandbox → logged
 
 <!-- @note -->
-> The architecture, built on the Linux kernel like Android. The agent, OpenClaw, is untrusted: it can reach the cloud model and the kernel interceptor, nothing else. There is no arrow from the agent to anything else; that is "safe by construction".
+> The architecture, built on the Linux kernel like Android. The agent, OpenClaw, is untrusted: it can reach the cloud model and the gate, which is the kernel interceptor plus the capability gatekeeper, nothing else. The owner's management web app talks to the gate's limits separately; I left it out here to keep the picture simple. There is no arrow from the agent to anything else; that is "safe by construction".
 >
 > **[next]** One tool call: the request arrives, and before anything is read the system issues the keycard. The agent's tool call goes to the gatekeeper, which allows, blocks or asks the user. Allowed calls run in a fresh sandbox, and everything is logged.
 
@@ -213,6 +216,7 @@ Request → **keycard** issued → tool call → _allow_ / ___block___ / __ask m
 
 <!-- @set-align left -->
 
+<!-- @reveal -->
 ### Gateway language: _Rust_
 - **Why:** memory safety in the trusted code; libraries exist for Wasmtime and Biscuit
 - **Alternative:** Go
@@ -223,7 +227,7 @@ Request → **keycard** issued → tool call → _allow_ / ___block___ / __ask m
 >
 > The base is a minimal Linux image built with Buildroot: less to attack, less memory, and rebuilt from one configuration, which helps reproducible measurements. Alternatives are Yocto or a stripped Raspberry Pi OS.
 >
-> The gateway is the code that must be trusted, so I want memory safety: Rust. My background is Java and TypeScript, so that is a risk, and Go is the fallback.
+> **[next]** The gateway is the code that must be trusted, so I want memory safety: Rust. My background is Java and TypeScript, so that is a risk, and Go is the fallback.
 
 ---
 
@@ -244,6 +248,7 @@ Request → **keycard** issued → tool call → _allow_ / ___block___ / __ask m
 
 <!-- @set-align left -->
 
+<!-- @reveal -->
 ### Keycards: _Biscuit_ tokens
 - **Why:** signed, can **only be narrowed, never widened**, checked without the issuer
 - **Alternative:** Macaroons, signed CBOR/COSE. JWT cannot be narrowed.
@@ -252,7 +257,7 @@ Request → **keycard** issued → tool call → _allow_ / ___block___ / __ask m
 <!-- @note -->
 > The agent sends actions as MCP tool calls, which agents already use and which I know from Diverta. Careful: MCP's "capabilities" mean features, not security permissions.
 >
-> The keycard is a Biscuit token. It can be narrowed but never widened, exactly the rule that task permissions only shrink, and it can be checked without the issuer. JWT cannot be narrowed. I still need to measure the check cost on the Pi.
+> **[next]** The keycard is a Biscuit token. It can be narrowed but never widened, exactly the rule that task permissions only shrink, and it can be checked without the issuer. JWT cannot be narrowed. I still need to measure the check cost on the Pi.
 
 ---
 
@@ -273,6 +278,7 @@ Request → **keycard** issued → tool call → _allow_ / ___block___ / __ask m
 
 <!-- @set-align left -->
 
+<!-- @reveal -->
 ### Alternatives
 - **Linux namespaces + cgroups + seccomp:** for native tools
 - **Firecracker microVMs:** strongest isolation, but needs KVM and is likely too heavy for a Pi
@@ -280,7 +286,7 @@ Request → **keycard** issued → tool call → _allow_ / ___block___ / __ask m
 <!-- @note -->
 > Each tool call runs in a new WebAssembly instance with Wasmtime, destroyed afterwards. It starts fast, and WASI file access already works like capabilities: a tool only opens what it was handed.
 >
-> The open question is network tools like email. If they don't fit, the fallback is standard Linux isolation: namespaces, cgroups, seccomp. Firecracker is stronger but needs KVM and is probably too heavy for a Pi; I'd confirm that, not assume it.
+> **[next]** The open question is network tools like email. If they don't fit, the fallback is standard Linux isolation: namespaces, cgroups, seccomp. Firecracker is stronger but needs KVM and is probably too heavy for a Pi; I'd confirm that, not assume it.
 
 ---
 
@@ -296,8 +302,8 @@ Request → **keycard** issued → tool call → _allow_ / ___block___ / __ask m
 | **Agent** | _✔ OpenClaw_ | The agent the problem is about |
 | **Chat app** | _✔ Telegram_ | Bot API with one-tap Approve / Reject buttons |
 | **Management app** | _✔ Web app on the device, Rust API_ | Nothing to install; one language for trusted code |
-| **How is the keycard derived from a request?** | __Open:__ templates, or from the request only | Measure both on the task and attack sets |
-| **How do credentials reach a tool?** | __Open__ | Must pass the hidden-credential test |
+| **Keycard from a request** | __Open:__ templates, or from the request only | Measure both on the task and attack sets |
+| **Credentials to a tool** | __Open__ | Must pass the hidden-credential test |
 
 <!-- @note -->
 > Three things are decided for the first prototype. The agent is OpenClaw. The chat app is Telegram: its bot interface has buttons, so approvals are one tap. And the owner manages the device through a web app it serves itself, with the API in Rust like the gateway, so all trusted code is in one language.
@@ -319,19 +325,23 @@ Request → **keycard** issued → tool call → _allow_ / ___block___ / __ask m
 
 <!-- @set-scale 90% -->
 
-1. **Agent on the Pi:** OpenClaw on standard Linux (setup B); list every way it can act; first memory and time numbers.
-2. **Gateway prototype:** interceptor + gatekeeper in Rust with Biscuit tokens; OpenClaw routed through it.
-3. **Sandbox:** an email-reading tool inside Wasmtime on the Pi.
-4. **Keycards from requests:** templates vs request-derived, on the first tasks and attacks.
-5. **Minimal image:** the Buildroot image for the Pi 5 (setup C).
-6. **Full journeys:** credentials, approvals, audit log, chat connector, management app.
-7. **Task and attack sets,** measurement scripts, dry run on all setups.
-8. **The three-way comparison** and results.
+1. **Agent on the Pi:** OpenClaw on standard Linux; every way it can act
+2. **Gateway prototype:** Rust + Biscuit; OpenClaw routed through it
+3. **Sandbox:** an email tool inside Wasmtime on the Pi
+4. **Keycards from requests:** templates vs request-derived
+
+<!-- @reveal -->
+5. **Minimal image:** Buildroot for the Pi 5 (setup C)
+6. **Full journeys:** credentials, approvals, audit log, Telegram, management app
+7. **Task and attack sets,** measurement scripts, dry run
+8. **The three-way comparison** and results
 
 <!-- @note -->
-> The plan is ordered by risk, so the things that could change the design come first. Dates follow once the semester-2 schedule is known.
+> The plan is ordered by risk, so the things that could change the design come first.
 >
 > First, OpenClaw on a normal Pi: can it be routed through my gateway, and is the Pi strong enough? Then the Rust gateway, which also tests whether Rust is realistic for me, then a real network tool in the sandbox, then keycard derivation. Because these come first, a failure still leaves time for the fallbacks I mentioned: Go, Linux isolation, or templates only.
+>
+> **[next]** Then the minimal image, the full journeys with Telegram and the management app, the task and attack sets, and finally the comparison.
 
 ---
 
