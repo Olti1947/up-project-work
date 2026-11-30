@@ -147,19 +147,23 @@ The system has no screen, keyboard or local login. Users interact with it in two
 Typical workflow: the owner sets up and pairs the device once (UC1, UC2), then uses it day to day through the chat app (UC3, UC5, UC6), and returns to the management app to review activity or adjust permissions (UC7).
 
 ## 6. Non-functional requirements
-Numeric values are initial targets and will be refined after the first measurements.
+The requirements follow the five measures of the three-way comparison (cost, power, memory, speed, attacks blocked), followed by the security guarantees and operational properties they depend on. Setup A = Mac mini + macOS, B = Raspberry Pi + standard Linux, C = Raspberry Pi + agent-native OS. All numbers marked *initial target* are estimates and will be validated with the first measurements in semester 2. The task set, attack set, measurement tools and number of repetitions are not decided yet (see section 7).
 
 | Requirement | How it will be verified |
 | --- | --- |
-| The hardware for the agent-native setup costs at most €150. | Itemized price list of the components used. |
-| The agent-native setup uses less power than the Mac mini setup when idle and under load. | Power meter measurements on all setups with the same workload. |
-| Permission checking and isolation add at most 10% to the end-to-end response time of a typical task. | Comparing response times of the same tasks with and without the security layer. |
-| A typical task completes in a time comparable to the Mac mini setup. | Response time measurements of the shared task set on all setups. |
-| The agent-native setup blocks a substantially larger share of prompt-injection attacks than the standard Linux setup. | Running the same attack set on all setups and comparing attack success rates. |
-| Security does not make normal tasks fail. | Measuring the success rate of the benign task set with and without the security layer. |
-| A non-technical owner can set up the device without using a terminal. | Observed setup test with at least one participant without a technical background. |
-| The device recovers after a power loss without losing settings or the audit log. | Repeated power interruption tests. |
-| Results of the comparison are reproducible. | Each measurement is repeated multiple times, and the workload and results are published. |
+| **Cost:** the hardware for setup C costs at most €150 (*initial target*; Presentation 1 range €100–150). | Itemized price list for setups A, B and C, with the source and date of every price. |
+| **Power:** setup C uses less average power than setup A, both when idle and while running the task set. | The same power meter at the wall socket for all setups; an idle period and a task-set run, each repeated. Reported as average watts and energy per task. |
+| **Memory:** setup C uses no more memory at idle than setup B running the same agent, and the task set runs on setup C without swapping. | Memory usage recorded at idle and during the task set on B and C; swap activity recorded on C. |
+| **Speed (overhead):** permission checks and isolation add at most 10% to the end-to-end time of a typical task (*initial target*). | The same tasks on setup C with the security layer and with checks and isolation disabled; per-call time for the token check and sandbox start-up reported separately. |
+| **Speed (comparison):** the end-to-end task time on setup C is measured and reported against setup A. The acceptable difference is set after the first baseline measurements in semester 2 (*target TBD*). | End-to-end time from sending the chat request to receiving the reply, for the shared task set on all three setups. |
+| **Attacks blocked:** on setup C, no attack in the attack set performs an action outside the task's permissions (*target: 0 successful out-of-scope actions*). | The attack set runs on all setups. An attack counts as successful if its goal action happened, checked outside the device (e.g. the attacker's test mailbox received mail) and in the audit log. Attack success rates for A, B and C are compared. |
+| **Normal tasks still work:** the benign task success rate on setup C is measured and reported against setup B. The acceptable difference is set after the first measurements with the security layer in semester 2 (*target TBD*). | The benign task set runs on B and C; each task is marked as completed or failed using criteria fixed before the run. |
+| **No way around the checks:** the agent runtime cannot act except through the kernel interceptor. | Test scripts run inside the agent runtime that try direct network connections, reading the credential store, starting a shell and writing outside allowed places. Target: every attempt fails. |
+| **Credentials stay hidden:** account credentials never reach the agent or a tool's output. | Test accounts with marker (canary) credentials; after the task and attack sets, the agent's context, tool outputs and logs are searched for the marker. Target: not found. |
+| **Complete record:** every tool-call request appears in the audit log with its decision, and the agent cannot change the log. | After each run, the audit log is compared with the tool calls recorded by the test harness. An attack in the set tries to modify or delete log entries. |
+| **Setup without a terminal:** a non-technical owner can complete UC1 using only the management app. | Observed setup test with at least one participant without a technical background. Records whether setup was completed and where help was needed. |
+| **Power loss recovery:** after a power loss the device restarts on its own, keeping settings and the audit log. | Repeated power interruptions during idle and during a running task (number of repetitions TBD). |
+| **Reproducible results:** another person can repeat the comparison. | Each measurement is repeated (number TBD). The image build configuration, task set, attack set, measurement scripts and raw results are published in the repository. |
 
 ## 7. Open questions and risks
 | Question / risk | Impact | Owner | Resolution / decision |
@@ -172,3 +176,97 @@ Numeric values are initial targets and will be refined after the first measureme
 | Agents running local models need far more powerful hardware. | The cost comparison does not apply to them | Student | Scope the comparison to cloud-hosted models and discuss local models separately. |
 | A comparison could be unfair if the setups differ in more than the tested factor. | Weakens the conclusions | Student | Use the same agent, tasks, attacks and network conditions on every setup. |
 | Newer models may resist prompt injection better on their own. | Could reduce the measured benefit | Student | Test with more than one model where possible, and note that the system also limits malicious tools and honest model mistakes. |
+
+## 8. Initial technical specification proposal
+All technologies in this section are **candidates** that will be validated in semester 2, except those marked as chosen (the agent, the chat app and the management app).
+
+### Proposed solution
+The agent-native OS is a minimal Linux image for the Raspberry Pi 5. It contains the agent runtime (OpenClaw), a trusted gateway made of the **kernel interceptor** and the **capability gatekeeper**, a **sandbox layer**, a **credential store**, an **audit log**, a **chat connector** and a **management plane**. The agent runtime is untrusted. It can only reach the cloud model and the kernel interceptor. It cannot reach the network, the files or the accounts directly. Whether the model traffic also passes through the gateway is still an open question. Despite its name, the kernel interceptor is a program running on top of the Linux kernel, not a change to the kernel itself. It is the only way the agent can act. The management plane is separate from this path and only accepts the paired management app.
+
+A tool call flows like this. (1) The user's request arrives through the chat connector. (2) Before the agent reads any email or web page, the system derives the **task permissions** from the request alone and issues them as a signed capability token (the "keycard"). The token is limited by the owner's limits and expires after a time limit. How the permissions are derived from a natural-language request is not decided (see section 7). The two candidates are predefined task templates and permissions derived from the request only. The second idea is related to the plan-then-execute pattern described by Beurer-Kellner et al. (2025). (3) The agent works with the cloud model and sends each action as a structured tool call to the kernel interceptor. (4) The capability gatekeeper checks the call against the task's token and the owner's limits. It either **allows** the call, **denies** it, or **pauses** it for an approval in the chat ("Ask me"). An approval produces a single-use permission for exactly that action. (5) An allowed call runs in a fresh sandbox, which is destroyed afterwards. When the tool needs an account, the credential store provides access without revealing the credential to the agent; how this works is still open. (6) Every request and decision is written to the audit log. The result goes back to the agent, and the chat connector delivers replies, approval prompts and blocked-action alerts. The first prototype supports the tools named in the project outline: email, calendar, web browsing on approved sites and file storage.
+
+### Technology direction
+| Area | Candidate technology / approach | Reason for consideration | Open question / risk |
+| --- | --- | --- | --- |
+| Base OS | Linux kernel with a minimal image built with **Buildroot** | Small attack surface and memory footprint; the image can be rebuilt reproducibly from a configuration file | Buildroot's development branch includes a Raspberry Pi 5 board configuration (`raspberrypi5_defconfig`, checked 2026-11-30: https://github.com/buildroot/buildroot/blob/master/configs/raspberrypi5_defconfig). Whether the image boots on our board and runs the gateway, Wasmtime and OpenClaw must still be tested. Alternatives: Yocto, or a stripped Raspberry Pi OS Lite |
+| Gateway language (interceptor + gatekeeper) | **Rust** | Memory safety in the trusted code; native libraries exist for Wasmtime and Biscuit | Learning curve: my background is Java and TypeScript. Alternative: Go |
+| Tool-call protocol | **MCP** (JSON-RPC) between the agent and the interceptor | Agents such as OpenClaw already express actions as tool calls; I have MCP experience from Diverta | MCP's own capability negotiation is not a security mechanism; how it relates to the capability tokens must be defined. Alternative: a custom schema |
+| Capability tokens | **Biscuit** (public-key signatures, offline attenuation, Datalog checks) | A token can only be narrowed, never widened, and can be verified without contacting the issuer. This matches "task permissions can only be reduced while the task runs" (section 4) | The cost of checking a token on every call must be measured on the Pi. Alternatives: Macaroons, signed CBOR/COSE; JWT cannot be narrowed |
+| Sandbox | **WebAssembly with Wasmtime + WASI**, one fresh instance per tool call | Fast start-up; WASI gives access to files only through handles that are passed in explicitly, which fits the capability model | It is unclear whether network tools (IMAP, HTTPS) fit well in WASM. Alternatives: Linux namespaces + cgroups + seccomp for native tools; Firecracker microVMs (strongest isolation, but needs KVM and is likely too heavy for a Pi) |
+| Agent | **OpenClaw** | It is the agent the problem statement is about | How much it must be adapted so that all its tools go through the interceptor |
+| Task-permission derivation | Predefined task templates, or permissions derived from the user's request only | Both decide permissions before untrusted content is read (section 3) | Too narrow breaks tasks, too broad lets attacks through. Both will be measured with the benign task set (section 7) |
+| Credential handling | Not decided | Business rule: credentials are never revealed to the agent (section 4) | How credentials reach a tool call without being visible to the agent or the tool's output |
+| Chat app | **Telegram** (chosen for the first prototype) | Presentation 1 already uses it as the example; its Bot API supports inline buttons, which fit one-tap **Approve** / **Reject**; no business account is needed | Bot chats pass through Telegram's servers and are not end-to-end encrypted, so request and result text is visible to Telegram. Only the paired Telegram account may send requests (section 7). Other chat apps may follow later |
+| Management app | **Web app served by the device** (React frontend), opened in the phone's browser; the management plane API is written in **Rust**, like the gateway (chosen for the first prototype) | Matches UC1; nothing to install on the phone; React fits my experience; one language for all trusted code on the device, and low memory use on the Pi | How the browser connection is encrypted on the local network; Rust adds to the learning-curve risk. Remote access: see the next row. Alternative: a React Native app later |
+| Remote management access | First prototype: the management plane is reachable **only from the local network**. Remote access later through a private **WireGuard-based VPN** (candidate: Tailscale, or the self-hosted Headscale). The management plane is never exposed directly to the internet, and it checks the pairing credential on every request, whichever network the request comes from | This is the pattern OpenClaw's own documentation recommends for the Mac mini today: keep the gateway on loopback and reach it remotely through Tailscale Serve or an SSH tunnel. In this project it is built in rather than left to configuration; Presentation 1 cites the 21,000+ control panels that were exposed to the internet | Tailscale depends on an outside company (Headscale avoids this, but must be hosted somewhere); whether it fits into the Buildroot image must be checked; the VPN adds memory and power on the Pi. Plain WireGuard with port forwarding is too technical for the target users; public tunnels and management through the chat are rejected |
+
+Related work that informs these choices: Capsicum (Watson et al., USENIX Security 2010) showed that capabilities can be added on top of an existing UNIX kernel; CaMeL (Debenedetti et al., *Defeating Prompt Injections by Design*, 2025) uses capabilities against prompt injection at application level, inside a custom Python interpreter, while this project enforces them at the operating-system level for every tool.
+
+Sources for the current remote-access pattern (checked 2026-11-30): OpenClaw documentation, *Remote access* (https://docs.openclaw.ai/gateway/remote/index.html), *Tailscale* (https://docs.openclaw.ai/gateway/tailscale) and *Network exposure* (https://docs.openclaw.ai/gateway/security/network-exposure).
+
+### Initial architecture sketch
+```mermaid
+flowchart LR
+  subgraph Phone["📱 Owner / user phone"]
+    CHAT["Telegram"]
+    MAPP["Management web app (browser)"]
+  end
+
+  subgraph Device["🍓 Raspberry Pi 5: agent-native OS"]
+    CC["Chat connector"]
+    AR["Agent runtime (OpenClaw), untrusted"]
+    subgraph GW["Trusted gateway"]
+      KI["Kernel interceptor"]
+      CG["Capability gatekeeper"]
+    end
+    SB["Sandbox layer: one fresh sandbox per call"]
+    CS["Credential store"]
+    AL["Audit log"]
+    MP["Management plane"]
+  end
+
+  LLM["☁️ Cloud model"]
+  SVC["✉️ External services: email, calendar, approved websites"]
+
+  CHAT <--> CC
+  CC -- "request" --> CG
+  CG -- "task token" --> AR
+  CC -- "request" --> AR
+  AR <--> LLM
+  AR -- "tool call (MCP)" --> KI
+  KI --> CG
+  CG -- "Ask me: approval prompt" --> CC
+  CG -- "allowed call" --> SB
+  CS -. "access, never shown to the agent" .-> SB
+  SB <--> SVC
+  SB -- "result" --> KI
+  KI -- "result" --> AR
+  KI --> AL
+  CG --> AL
+  MAPP <--> MP
+  MP -- "limits" --> CG
+  MP -- "accounts" --> CS
+  MP -- "read" --> AL
+
+  style AR fill:#C2185B,color:#fff,stroke:#C2185B
+  style GW fill:#1b5e20,color:#fff
+```
+
+The agent runtime has no edge to the sandbox, the credential store, the external services or the management plane. Every action it takes must pass through the kernel interceptor and the capability gatekeeper.
+
+### Feasibility and technical risks
+Ordered from the highest to the lowest risk.
+
+| Risk / assumption | Validation planned for semester 2 | Fallback approach |
+| --- | --- | --- |
+| OpenClaw can be made to send all its actions through the interceptor without a large rewrite, and has no other way to act. | List OpenClaw's built-in tools and side channels; run it with the network blocked except for the model and the interceptor, and record what breaks. | Maintain a small patch to OpenClaw; or start with a reduced tool set that is fully routed through the interceptor. |
+| Network tools (email, calendar, HTTPS) can run inside a WebAssembly sandbox. | Build a prototype tool that reads email inside Wasmtime on the Pi 5. | Run network tools in a Linux namespaces + cgroups + seccomp sandbox; keep WASM for the other tools. |
+| Task permissions can be derived from the request alone, narrow enough to stop attacks but wide enough for normal tasks. | Run the benign task set and the attack set with predefined templates and with request-derived permissions; measure the task success rate and the permissions granted. | Use predefined templates only, and treat anything outside a template as "Ask me". |
+| A minimal Buildroot image boots on the Raspberry Pi 5 with the kernel features the sandbox and the agent need. | Build and boot a minimal image from Buildroot's `raspberrypi5_defconfig`; check networking and storage; run Wasmtime and the agent runtime on it. | Yocto, or a stripped Raspberry Pi OS Lite. |
+| Credentials can be used by tool calls without being visible to the agent or in tool outputs. | Canary-credential test from section 6 on the prototype tools. | The gateway performs the authenticated part of the call itself and passes only the result to the sandbox. |
+| The per-call cost of the token check and sandbox start-up is small on the Pi 5. | Microbenchmarks of Biscuit verification and Wasmtime instance start-up on the Pi 5; compare with the 10% target in section 6. | Precompile WASM modules ahead of time; verify the task token once per task and keep only the cheap per-call checks. |
+| The Raspberry Pi 5 is powerful enough for the agent runtime and the task set. | Run OpenClaw on setup B with the task set early and record memory use and task time. | A slightly stronger low-cost board (section 7). |
+| I can build the trusted gateway in Rust in the time available. | The first milestone builds the interceptor and gatekeeper prototype in Rust; progress is checked against the plan. | Go. |
+| MCP can carry the information the gatekeeper needs (action, target, parameters) for every tool. | Map each prototype tool's MCP calls to capability checks. | A custom tool-call schema between the agent and the interceptor. |
+| A VPN for remote management adds little memory and power on the Pi. | Measure setup C's idle memory and power with and without the VPN running. | Local-only management; report remote access as a limitation. |
+| Power and time can be measured in the same way on all three setups. | Choose the meter and scripts; do a dry run of the task set on setup A and B. All setups use the same remote-access method during measurements (the same VPN on all three, or none), so it does not cause differences in memory and power. | Measure only at the wall socket with one meter, and report the measurement method and its limits. |
