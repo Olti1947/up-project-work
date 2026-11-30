@@ -82,6 +82,7 @@ A working system on a Raspberry Pi 5, compared with a Mac mini and a standard Li
 
 # From journeys to testable requirements
 
+<!-- @set-scale 90% -->
 <!-- @width 90% -->
 | Journey | Use case | Key requirement |
 | --- | --- | --- |
@@ -121,6 +122,8 @@ Supporting use cases: scheduled tasks (UC6), audit log (UC7), three-way comparis
 
 <!-- @set-align left -->
 
+<!-- @gap 4 -->
+
 <!-- @reveal -->
 <!-- @callout success -->
 # Actions outside the task are blocked
@@ -141,6 +144,7 @@ Supporting use cases: scheduled tasks (UC6), audit log (UC7), three-way comparis
 
 # How the results will be measured
 
+<!-- @set-scale 90% -->
 <!-- @width 75% -->
 | Measure | Requirement for setup C *(initial target)* |
 | --- | --- |
@@ -176,14 +180,13 @@ All targets are initial estimates, to be validated with the first measurements i
 <!-- @width 95% -->
 ```mermaid
 flowchart LR
-  U["📱 Telegram"] <--> AR["🤖 Agent (OpenClaw), untrusted"]
-  AR <--> LLM["☁️ Cloud model"]
+  U["📱 Telegram"] --> AR["🤖 Agent (OpenClaw), untrusted"]
   AR -- "tool call" --> G["🪪 Gate: interceptor + gatekeeper"]
   G -- "allowed" --> SB["🧽 Fresh sandbox"]
-  SB <--> SVC["✉️ Email, calendar, web"]
-  CS["🔑 Credentials"] -.-> SB
+  SB --> SVC["✉️ Email, calendar, web"]
+  AR <--> LLM["☁️ Cloud model"]
   G --> AL["📜 Audit log"]
-  G -- "Ask me" --> U
+  CS["🔑 Credentials"] -.-> SB
   style AR fill:#C2185B,color:#fff,stroke:#C2185B
   style G fill:#1b5e20,color:#fff,stroke:#1b5e20
 ```
@@ -205,7 +208,7 @@ Request → **keycard** issued → tool call → _allow_ / ___block___ / __ask m
 <!-- @layout AB -->
 <!-- @set-align left -->
 
-# The building: Linux + a Rust gateway
+# The building
 
 ### Base OS: _Buildroot_ image on the Linux kernel
 - **Why:** small attack surface and memory use; rebuilt reproducibly from one configuration
@@ -215,6 +218,8 @@ Request → **keycard** issued → tool call → _allow_ / ___block___ / __ask m
 ***
 
 <!-- @set-align left -->
+
+<!-- @gap 6 -->
 
 <!-- @reveal -->
 ### Gateway language: _Rust_
@@ -237,7 +242,7 @@ Request → **keycard** issued → tool call → _allow_ / ___block___ / __ask m
 <!-- @layout AB -->
 <!-- @set-align left -->
 
-# The keycard: MCP calls + Biscuit tokens
+# The keycard
 
 ### Tool calls: _MCP_ (JSON-RPC)
 - **Why:** agents already express actions as tool calls; I used MCP at Diverta
@@ -247,6 +252,8 @@ Request → **keycard** issued → tool call → _allow_ / ___block___ / __ask m
 ***
 
 <!-- @set-align left -->
+
+<!-- @gap 6 -->
 
 <!-- @reveal -->
 ### Keycards: _Biscuit_ tokens
@@ -267,7 +274,7 @@ Request → **keycard** issued → tool call → _allow_ / ___block___ / __ask m
 <!-- @layout AB -->
 <!-- @set-align left -->
 
-# The wiped room: a fresh sandbox per call
+# The wiped room
 
 ### Candidate: _WebAssembly_ (Wasmtime + WASI)
 - One new instance per tool call, destroyed afterwards
@@ -277,6 +284,8 @@ Request → **keycard** issued → tool call → _allow_ / ___block___ / __ask m
 ***
 
 <!-- @set-align left -->
+
+<!-- @gap 6 -->
 
 <!-- @reveal -->
 ### Alternatives
@@ -323,8 +332,6 @@ Request → **keycard** issued → tool call → _allow_ / ___block___ / __ask m
 
 # Riskiest first
 
-<!-- @set-scale 90% -->
-
 1. **Agent on the Pi:** OpenClaw on standard Linux; every way it can act
 2. **Gateway prototype:** Rust + Biscuit; OpenClaw routed through it
 3. **Sandbox:** an email tool inside Wasmtime on the Pi
@@ -361,20 +368,21 @@ Request → **keycard** issued → tool call → _allow_ / ___block___ / __ask m
 - 🔑 **Hidden credentials:** tools use accounts the agent never sees
 - ⚖️ **A fair comparison:** setups differ only in the tested factor
 
-<!-- @reveal -->
-<!-- @callout info -->
-> **Honest limit:** an attack that stays inside the task's permissions, such as a misleading summary, is not blocked.
-
 ***
 
 <!-- @set-align left -->
+<!-- @set-scale 85% -->
 
-<!-- @reveal -->
+<!-- @reveal 1 -->
+<!-- @callout info -->
+> **Honest limit:** attacks inside the task's permissions, like a misleading summary, are not blocked.
+
+<!-- @reveal 2 -->
 ### Next steps, before semester 2
 - Confirm the targets
 - Define the task and attack sets
 - Fix hardware models and prices
-- Choose measurement tools and repetitions
+- Choose measurement tools
 
 <!-- @note -->
 > The risks I watch most: choosing task permissions; side doors, since any way for OpenClaw to act outside the gate breaks the guarantee, so I test that from inside the agent; hidden credentials; and fairness between setups.
