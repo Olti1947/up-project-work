@@ -182,23 +182,23 @@ All targets are initial estimates, to be validated with the first measurements i
 flowchart LR
   U["📱 Telegram"] --> AR["🤖 Agent (OpenClaw), untrusted"]
   AR -- "tool call" --> G["🪪 Gate: interceptor + gatekeeper"]
-  G -- "allowed" --> SB["🧽 Fresh sandbox"]
-  SB --> SVC["✉️ Email, calendar, web"]
+  G -- "logged-in call" --> SVC["✉️ Email, calendar, web"]
+  CS["🔑 Credentials"] -.-> G
+  G <-- "data in, text out" --> SB["🧽 Fresh container"]
   AR <--> LLM["☁️ Cloud model"]
   G --> AL["📜 Audit log"]
-  CS["🔑 Credentials"] -.-> SB
   style AR fill:#C2185B,color:#fff,stroke:#C2185B
   style G fill:#1b5e20,color:#fff,stroke:#1b5e20
 ```
 
 <!-- @reveal -->
 <!-- @scale 85% -->
-Request → **keycard** issued → tool call → _allow_ / ___block___ / __ask me__ → fresh sandbox → logged
+Request → **keycard** → tool call → _allow_ / ___block___ / __ask me__ → gate calls the service → container parses → logged
 
 <!-- @note -->
 > The architecture, built on the Linux kernel like Android. The agent, OpenClaw, is untrusted: it can reach the cloud model and the gate, which is the kernel interceptor plus the capability gatekeeper, nothing else. The owner's management web app talks to the gate's limits separately; I left it out here to keep the picture simple. There is no arrow from the agent to anything else; that is "safe by construction".
 >
-> **[next]** One tool call: the request arrives, and before anything is read the system issues the keycard. The agent's tool call goes to the gatekeeper, which allows, blocks or asks the user. Allowed calls run in a fresh sandbox, and everything is logged.
+> **[next]** One tool call: the request arrives, and before anything is read the system issues the keycard. The agent's tool call goes to the gatekeeper, which allows, blocks or asks the user. For an allowed call, the gate itself signs in to the email or calendar; the credentials never leave it. What comes back, like emails or a web page, is handed to a fresh container with no network and no credentials, which only turns it into text. Everything is logged.
 
 ---
 
@@ -314,12 +314,12 @@ Request → **keycard** issued → tool call → _allow_ / ___block___ / __ask m
 | **Management app** | _✔ Web app on the device, Rust API_ | Nothing to install; one language for trusted code |
 | **Keycard storage** | _✔ Policy inside the gate_ | The agent never holds it; no signatures needed |
 | **Keycard from a request** | __Open:__ templates, or from the request only | Measure both on the task and attack sets |
-| **Credentials to a tool** | __Open__ | Must pass the hidden-credential test |
+| **Credentials** | _✔ Only the gate uses them_ | Agent and containers never see them |
 
 <!-- @note -->
-> Four things are decided for the first prototype. The agent is OpenClaw. The chat app is Telegram: its bot interface has buttons, so approvals are one tap. And the owner manages the device through a web app it serves itself, with the API in Rust like the gateway, so all trusted code is in one language. And the keycard is a policy kept inside the gate, which the agent never holds.
+> Several things are decided for the first prototype. The agent is OpenClaw. The chat app is Telegram: its bot interface has buttons, so approvals are one tap. And the owner manages the device through a web app it serves itself, with the API in Rust like the gateway, so all trusted code is in one language. The keycard is a policy kept inside the gate, which the agent never holds. And only the gate uses account credentials: it makes the logged-in calls itself, so neither the agent nor the containers ever see them.
 >
-> Two things are open. The biggest: how to derive a task's permissions from a natural-language request. Either fixed templates, or derived from the request only, related to the plan-then-execute pattern from Beurer-Kellner and colleagues, 2025. Too narrow breaks tasks, too broad lets attacks through, so I'll measure both. And how credentials reach a tool without the agent seeing them.
+> One big thing is open: how to derive a task's permissions from a natural-language request. Either fixed templates, or derived from the request only, related to the plan-then-execute pattern from Beurer-Kellner and colleagues, 2025. Too narrow breaks tasks, too broad lets attacks through, so I'll measure both.
 
 ---
 
@@ -367,7 +367,7 @@ Request → **keycard** issued → tool call → _allow_ / ___block___ / __ask m
 
 - 🎯 **Choosing task permissions:** too narrow or too broad
 - 🚪 **No side doors:** OpenClaw must act only through the gate
-- 🔑 **Hidden credentials:** tools use accounts the agent never sees
+- 🔑 **Hidden credentials:** only the gate uses accounts; agent and tools never see them
 - ⚖️ **A fair comparison:** setups differ only in the tested factor
 
 ***
