@@ -223,7 +223,7 @@ Request → **keycard** issued → tool call → _allow_ / ___block___ / __ask m
 
 <!-- @reveal -->
 ### Gateway language: _Rust_
-- **Why:** memory safety in the trusted code; a library exists for Wasmtime
+- **Why:** memory safety in the trusted code
 - **Alternative:** Go
 - **Open:** my background is Java and TypeScript, so the learning curve is a risk
 
@@ -268,7 +268,7 @@ Request → **keycard** issued → tool call → _allow_ / ___block___ / __ask m
 
 ---
 
-<!-- @slide The wiped room: WebAssembly sandboxes -->
+<!-- @slide The wiped room: a fresh container per call -->
 <!-- @slide-theme slate pink slate -->
 <!-- @set-colors pink emerald red -->
 <!-- @layout AB -->
@@ -276,10 +276,10 @@ Request → **keycard** issued → tool call → _allow_ / ___block___ / __ask m
 
 # The wiped room
 
-### Candidate: _WebAssembly_ (Wasmtime + WASI)
-- One new instance per tool call, destroyed afterwards
-- **Why:** fast start-up; files are reachable only through handles passed in explicitly
-- **Open:** do network tools (IMAP, HTTPS) fit well in WASM?
+### Chosen: a fresh _container_ per call
+- Linux namespaces + cgroups + seccomp; no network, no credentials; destroyed afterwards
+- **Why:** the same mechanism that locks in the agent; runs existing code; no Docker
+- **Open:** a kernel bug could let a tool out; start-up time on the Pi
 
 ***
 
@@ -289,13 +289,13 @@ Request → **keycard** issued → tool call → _allow_ / ___block___ / __ask m
 
 <!-- @reveal -->
 ### Alternatives
-- **Linux namespaces + cgroups + seccomp:** for native tools
+- **WebAssembly (Wasmtime):** stronger box, but code must be compiled for it
 - **Firecracker microVMs:** strongest isolation, but needs KVM and is likely too heavy for a Pi
 
 <!-- @note -->
-> Each tool call runs in a new WebAssembly instance with Wasmtime, destroyed afterwards. It starts fast, and WASI file access already works like capabilities: a tool only opens what it was handed.
+> Each tool call runs in a fresh container, built directly from Linux namespaces, cgroups and seccomp, with no network and no credentials, and destroyed afterwards. It is the same mechanism that locks in the agent, so it is one technology instead of two, and it runs existing code such as parsers for email attachments. I start it with a small launcher, not Docker, which needs a heavy background service. The honest weakness: containers share the kernel, so a kernel bug could let a tool out.
 >
-> **[next]** The open question is network tools like email. If they don't fit, the fallback is standard Linux isolation: namespaces, cgroups, seccomp. Firecracker is stronger but needs KVM and is probably too heavy for a Pi; I'd confirm that, not assume it.
+> **[next]** WebAssembly is the stronger box, because code can only call what it is given, but it only runs code compiled for it. Firecracker is stronger still but needs KVM and is probably too heavy for a Pi; I'd confirm that, not assume it.
 
 ---
 
@@ -336,7 +336,7 @@ Request → **keycard** issued → tool call → _allow_ / ___block___ / __ask m
 
 1. **Agent on the Pi:** OpenClaw on standard Linux; every way it can act
 2. **Gateway prototype:** Rust policy check; OpenClaw routed through it
-3. **Sandbox:** an email tool inside Wasmtime on the Pi
+3. **Sandbox:** a fresh container per call; start-up time on the Pi
 4. **Keycards from requests:** templates vs request-derived
 
 <!-- @reveal -->
@@ -348,7 +348,7 @@ Request → **keycard** issued → tool call → _allow_ / ___block___ / __ask m
 <!-- @note -->
 > The plan is ordered by risk, so the things that could change the design come first.
 >
-> First, OpenClaw on a normal Pi: can it be routed through my gateway, and is the Pi strong enough? Then the Rust gateway, which also tests whether Rust is realistic for me, then a real network tool in the sandbox, then keycard derivation. Because these come first, a failure still leaves time for the fallbacks I mentioned: Go, Linux isolation, or templates only.
+> First, OpenClaw on a normal Pi: can it be routed through my gateway, and is the Pi strong enough? Then the Rust gateway, which also tests whether Rust is realistic for me, then a fresh container per tool call and how fast it starts, then keycard derivation. Because these come first, a failure still leaves time for the fallbacks I mentioned: Go, WebAssembly, or templates only.
 >
 > **[next]** Then the minimal image, the full journeys with Telegram and the management app, the task and attack sets, and finally the comparison.
 
@@ -417,7 +417,8 @@ Olt Bajrami
 >
 > **Likely questions:**
 > - *Why not signed tokens like Biscuit?* Keycards never leave the gate, so signatures would solve a problem I don't have. An in-memory policy gives the same guarantees with less trusted code and a cheaper check. Biscuit is the upgrade path if keycards ever have to cross process boundaries.
-> - *Why WebAssembly and not Docker?* Each call gets a fresh instance, and file access is capability-based by design. Docker isolation is a configuration option; here there is no path around the gate. Linux namespaces + seccomp are my fallback.
+> - *Isn't this just a container wrapper like NanoClaw?* No. There, isolation is optional configuration. Here the agent has no path except the gate, and the gate always uses a fresh container. The mandatory gate is the difference, not the container.
+> - *Why containers and not WebAssembly?* WebAssembly isolates more strongly, but my tools would have to be compiled for it. Containers run existing code and reuse the mechanism that already locks in the agent. WebAssembly stays the alternative for the riskiest parsers.
 > - *Why not Firecracker?* Strongest isolation, but it needs KVM and is likely too heavy for a Pi; I would confirm that, not assume it.
 > - *How do you decide the task's permissions?* Not decided yet: templates or request-derived, both measured. Related to the plan-then-execute pattern (Beurer-Kellner et al., 2025).
 > - *What if OpenClaw bypasses the interceptor?* It has no network or file route except through the gate; a requirement tests this from inside the agent.
@@ -425,5 +426,5 @@ Olt Bajrami
 > - *Is the kernel interceptor inside the kernel?* No, it is a program on top of the Linux kernel; no kernel code is written.
 > - *Is "0 attacks succeed" realistic?* The target counts only actions outside the task's permissions, which the gate checks deterministically. Attacks inside the permissions, like a misleading summary, are a stated limit.
 > - *How is this different from CaMeL?* CaMeL (Debenedetti et al., 2025) enforces capabilities inside a custom Python interpreter in the application; I enforce them at the OS level, for every tool.
-> - *What about the fallbacks for each milestone?* OpenClaw not routable → small patch or reduced tool set; Rust too slow → Go; network tools not in WASM → namespaces + seccomp; request-derived keycards unreliable → templates, everything else "Ask me"; Buildroot fails on Pi 5 → Yocto or stripped Raspberry Pi OS Lite; Pi too slow → a slightly stronger low-cost board.
+> - *What about the fallbacks for each milestone?* OpenClaw not routable → small patch or reduced tool set; Rust too slow → Go; containers too slow on the Pi → prepared file systems, or WebAssembly; request-derived keycards unreliable → templates, everything else "Ask me"; Buildroot fails on Pi 5 → Yocto or stripped Raspberry Pi OS Lite; Pi too slow → a slightly stronger low-cost board.
 > - *Where are the dates?* The plan is ordered by risk; dates follow once the semester-2 schedule is known.
