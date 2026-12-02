@@ -223,7 +223,7 @@ Request → **keycard** issued → tool call → _allow_ / ___block___ / __ask m
 
 <!-- @reveal -->
 ### Gateway language: _Rust_
-- **Why:** memory safety in the trusted code; libraries exist for Wasmtime and Biscuit
+- **Why:** memory safety in the trusted code; a library exists for Wasmtime
 - **Alternative:** Go
 - **Open:** my background is Java and TypeScript, so the learning curve is a risk
 
@@ -236,7 +236,7 @@ Request → **keycard** issued → tool call → _allow_ / ___block___ / __ask m
 
 ---
 
-<!-- @slide The keycard: MCP calls and Biscuit tokens -->
+<!-- @slide The keycard: MCP calls and an in-memory policy -->
 <!-- @slide-theme slate pink slate -->
 <!-- @set-colors pink emerald red -->
 <!-- @layout AB -->
@@ -247,7 +247,7 @@ Request → **keycard** issued → tool call → _allow_ / ___block___ / __ask m
 ### Tool calls: _MCP_ (JSON-RPC)
 - **Why:** agents already express actions as tool calls; I used MCP at Diverta
 - **Alternative:** a custom schema
-- **Open:** MCP's own "capabilities" are not security; how they map to tokens must be defined
+- **Open:** MCP's own "capabilities" are not security; how they map to keycards must be defined
 
 ***
 
@@ -256,15 +256,15 @@ Request → **keycard** issued → tool call → _allow_ / ___block___ / __ask m
 <!-- @gap 6 -->
 
 <!-- @reveal -->
-### Keycards: _Biscuit_ tokens
-- **Why:** signed, can **only be narrowed, never widened**, checked without the issuer
-- **Alternative:** Macaroons, signed CBOR/COSE. JWT cannot be narrowed.
-- **Open:** cost of a check on every call, on the Pi
+### Keycards: a policy _inside the gate_
+- **Why:** the agent never holds it, so nothing to forge; less trusted code
+- **Only shrinks:** the gate replaces it with a smaller one, never a larger one
+- **Alternative:** signed tokens (_Biscuit_), if keycards ever leave the gate
 
 <!-- @note -->
 > The agent sends actions as MCP tool calls, which agents already use and which I know from Diverta. Careful: MCP's "capabilities" mean features, not security permissions.
 >
-> **[next]** The keycard is a Biscuit token. It can be narrowed but never widened, exactly the rule that task permissions only shrink, and it can be checked without the issuer. JWT cannot be narrowed. I still need to measure the check cost on the Pi.
+> **[next]** The keycard is a policy kept inside the gate. The gate creates it, keeps it and checks it, and the agent never holds it, so there is nothing to forge and no signature is needed. That means less trusted code and a cheap check. I considered signed tokens like Biscuit; they become useful only if keycards ever have to leave the gate.
 
 ---
 
@@ -305,17 +305,19 @@ Request → **keycard** issued → tool call → _allow_ / ___block___ / __ask m
 
 # Decided, and still open
 
+<!-- @set-scale 90% -->
 <!-- @width 90% -->
 | | Choice | Why / how it will be decided |
 | --- | --- | --- |
 | **Agent** | _✔ OpenClaw_ | The agent the problem is about |
 | **Chat app** | _✔ Telegram_ | Bot API with one-tap Approve / Reject buttons |
 | **Management app** | _✔ Web app on the device, Rust API_ | Nothing to install; one language for trusted code |
+| **Keycard storage** | _✔ Policy inside the gate_ | The agent never holds it; no signatures needed |
 | **Keycard from a request** | __Open:__ templates, or from the request only | Measure both on the task and attack sets |
 | **Credentials to a tool** | __Open__ | Must pass the hidden-credential test |
 
 <!-- @note -->
-> Three things are decided for the first prototype. The agent is OpenClaw. The chat app is Telegram: its bot interface has buttons, so approvals are one tap. And the owner manages the device through a web app it serves itself, with the API in Rust like the gateway, so all trusted code is in one language.
+> Four things are decided for the first prototype. The agent is OpenClaw. The chat app is Telegram: its bot interface has buttons, so approvals are one tap. And the owner manages the device through a web app it serves itself, with the API in Rust like the gateway, so all trusted code is in one language. And the keycard is a policy kept inside the gate, which the agent never holds.
 >
 > Two things are open. The biggest: how to derive a task's permissions from a natural-language request. Either fixed templates, or derived from the request only, related to the plan-then-execute pattern from Beurer-Kellner and colleagues, 2025. Too narrow breaks tasks, too broad lets attacks through, so I'll measure both. And how credentials reach a tool without the agent seeing them.
 
@@ -333,7 +335,7 @@ Request → **keycard** issued → tool call → _allow_ / ___block___ / __ask m
 # Riskiest first
 
 1. **Agent on the Pi:** OpenClaw on standard Linux; every way it can act
-2. **Gateway prototype:** Rust + Biscuit; OpenClaw routed through it
+2. **Gateway prototype:** Rust policy check; OpenClaw routed through it
 3. **Sandbox:** an email tool inside Wasmtime on the Pi
 4. **Keycards from requests:** templates vs request-derived
 
@@ -414,7 +416,7 @@ Olt Bajrami
 > To summarize: every action goes through one gate, each task gets one narrow keycard, and next semester I build the riskiest parts first. Thank you, I'm happy to take questions.
 >
 > **Likely questions:**
-> - *Why Biscuit and not JWT?* Biscuit tokens can be narrowed offline and never widened; a JWT cannot be narrowed without the issuer. That matches "permissions can only shrink".
+> - *Why not signed tokens like Biscuit?* Keycards never leave the gate, so signatures would solve a problem I don't have. An in-memory policy gives the same guarantees with less trusted code and a cheaper check. Biscuit is the upgrade path if keycards ever have to cross process boundaries.
 > - *Why WebAssembly and not Docker?* Each call gets a fresh instance, and file access is capability-based by design. Docker isolation is a configuration option; here there is no path around the gate. Linux namespaces + seccomp are my fallback.
 > - *Why not Firecracker?* Strongest isolation, but it needs KVM and is likely too heavy for a Pi; I would confirm that, not assume it.
 > - *How do you decide the task's permissions?* Not decided yet: templates or request-derived, both measured. Related to the plan-then-execute pattern (Beurer-Kellner et al., 2025).
